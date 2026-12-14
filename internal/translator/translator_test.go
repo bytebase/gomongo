@@ -51,13 +51,14 @@ func TestParseSingleStatementContract(t *testing.T) {
 	})
 
 	t.Run("multiple valid statements are rejected", func(t *testing.T) {
-		_, err := Parse("db.users.find();\ndb.orders.find();")
+		_, err := Parse("db.users.find();\n/* é */ db.orders.find(); db.items.find();")
 		var pe *ParseError
 		if !errors.As(err, &pe) {
 			t.Fatalf("expected *ParseError, got %T: %v", err, err)
 		}
-		if pe.Line != 2 {
-			t.Errorf("expected error on line 2, got %d", pe.Line)
+		want := ParseError{Line: 2, Column: 9, Message: "expected a single statement, got multiple"}
+		if *pe != want {
+			t.Errorf("got %+v, want %+v", *pe, want)
 		}
 	})
 }

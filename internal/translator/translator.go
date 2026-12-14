@@ -4,9 +4,8 @@ import (
 	"errors"
 
 	"github.com/bytebase/gomongo/types"
-	"github.com/bytebase/omni/mongo"
-	"github.com/bytebase/omni/mongo/ast"
 	"github.com/bytebase/omni/mongo/parser"
+	"github.com/bytebase/omni/review"
 )
 
 // Parse parses a single MongoDB shell statement and returns the operation.
@@ -18,7 +17,7 @@ import (
 // OpType = OpNoOp and no error, mirroring mongosh, where evaluating a
 // comment-only line is silently successful.
 func Parse(statement string) (*Operation, error) {
-	stmts, err := mongo.Parse(statement)
+	nodes, err := parser.Parse(statement)
 	if err != nil {
 		var pe *parser.ParseError
 		if errors.As(err, &pe) {
@@ -31,23 +30,18 @@ func Parse(statement string) (*Operation, error) {
 		return nil, err
 	}
 
-	var node ast.Node
-	for _, s := range stmts {
-		if s.Empty() {
-			continue
-		}
-		if node != nil {
-			return nil, &ParseError{
-				Line:    s.Start.Line,
-				Column:  s.Start.Column,
-				Message: "expected a single statement, got multiple",
-			}
-		}
-		node = s.AST
-	}
-	if node == nil {
+	switch len(nodes) {
+	case 0:
 		// Comment-only / whitespace-only input: no-op, no error.
 		return &Operation{OpType: types.OpNoOp}, nil
+	case 1:
+		return translateNode(nodes[0])
+	default:
+		line, column := review.Index(statement).Position(nodes[1].GetLoc().Start)
+		return nil, &ParseError{
+			Line:    line,
+			Column:  column,
+			Message: "expected a single statement, got multiple",
+		}
 	}
-	return translateNode(node)
 }
